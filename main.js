@@ -1,5 +1,5 @@
 // LCC – Live Claude Corner – okrągłe, półprzezroczyste okienko z transmisją YouTube w rogu ekranu
-const { app, BrowserWindow, ipcMain, screen, desktopCapturer } = require("electron");
+const { app, BrowserWindow, ipcMain, screen } = require("electron");
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -8,7 +8,7 @@ const CFG = path.join(__dirname, "config.json");
 const UI = path.join(__dirname, "ui");
 const DEFAULTS = {
   source: "https://www.youtube.com/@claude", width: 300, height: 300, corner: "bottom-right", margin: 16,
-  mute: false, zoom: 1.8, fx: 0.5, fy: 0.5, fade: 0.28, tutorial_done: false, track: false,
+  mute: false, volume: 70, pos: null, zoom: 1.8, fx: 0.5, fy: 0.5, fade: 0.28, tutorial_done: false, track: false,
 };
 const loadCfg = () => {
   try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(CFG, "utf8")) }; }
@@ -71,10 +71,10 @@ function analyze(image) {
   for (let i = 0; i < W * H; i++) {
     if (isClaude(bmp[i * 4 + 2], bmp[i * 4 + 1], bmp[i * 4])) { mask[i] = 1; n++; }
   }
-  if (n < 4) return { n };
-  // największa spójna plama (z tolerancją 1 piksela przerwy) = Claude
+  if (n < 4) return { n, blobs: [] };
+  // wszystkie spójna plama (z tolerancją 1 piksela przerwy) = Claude
   const seen = new Uint8Array(W * H);
-  let best = null;
+  const blobs = [];
   for (let start = 0; start < W * H; start++) {
     if (!mask[start] || seen[start]) continue;
     const stack = [start]; seen[start] = 1;
@@ -89,10 +89,9 @@ function analyze(image) {
         if (mask[j] && !seen[j]) { seen[j] = 1; stack.push(j); }
       }
     }
-    if (!best || cnt > best.cnt) best = { cnt, x: sx / cnt, y: sy / cnt };
+    if (cnt >= 4) blobs.push({ cnt, fx: (sx / cnt + 0.5) / W, fy: (sy / cnt + 0.5) / H });
   }
-  if (best.cnt < 4) return { n };
-  return { fx: (best.x + 0.5) / W, fy: (best.y + 0.5) / H, n };
+  return { n, blobs };
 }
 function startTracker(embedUrl) {
   if (tracker && tracker.url === embedUrl) return;
@@ -103,12 +102,36 @@ function startTracker(embedUrl) {
   });
   w.webContents.setAudioMuted(true);
   w.webContents.setFrameRate(4);
-  if (!process.argv.includes("--record")) { try { fs.writeFileSync(LOG, ""); } catch {} }
+  try { fs.writeFileSync(LOG, ""); } catch {}
   tlog("start", embedUrl);
   w.webContents.on("did-finish-load", () => tlog("loaded", w.webContents.getURL()));
   w.webContents.on("did-fail-load", (_e, code, desc) => tlog("FAIL", code, desc));
   w.webContents.on("console-message", (e) => tlog("console:", (e.message || "").slice(0, 200)));
   w.webContents.on("render-process-gone", (_e, d) => tlog("GONE", d.reason));
+  // Ciągłość śledzenia: trzymaj się obiektu blisko poprzedniej pozycji.
+  // Nowy, daleki obiekt (np. pomarańczowy kubek) nie przejmie kamery,
+  // dopóki dotychczasowy cel jest widoczny.
+  let cur = null, ref = 0, cand = null, candHits = 0, lostFor = 0;
+  const near = (a, b) => Math.hypot(a.fx - b.fx, (a.fy - b.fy) * 9 / 16) < 0.12;
+  const dist = (a, b) => Math.hypot(a.fx - b.fx, a.fy - b.fy);
+  const similar = (b) => b.cnt > ref * 0.4 && b.cnt < ref * 2.5;   // rozmiar podobny do Claude'a
+  function lock(b) { cur = b; ref = ref ? ref * 0.9 + b.cnt * 0.1 : b.cnt; candHits = 0; lostFor = 0; return cur; }
+  function pickTarget(blobs) {
+    if (!cur) return blobs.length ? lock(blobs.reduce((a, b) => (b.cnt > a.cnt ? b : a))) : null;
+    // 1) dotychczasowy cel wciąż widoczny -> trzymaj się go, nic innego nie przejmie kamery
+    const close = blobs.filter((b) => near(b, cur)).sort((a, b) => dist(a, cur) - dist(b, cur))[0];
+    if (close) return lock(close);
+    lostFor++;
+    // 2) cel zniknął z miejsca -> szukaj obiektu o podobnym rozmiarze (Claude, a nie duży kubek)
+    const like = blobs.filter(similar).sort((a, b) => dist(a, cur) - dist(b, cur))[0];
+    if (like) {
+      candHits = cand && near(cand, like) ? candHits + 1 : 1; cand = like;
+      if (candHits >= 2) return lock(like);
+    }
+    // 3) długo nic podobnego (~3 s) -> zacznij od nowa od największego obiektu
+    if (lostFor > 12) { cur = null; ref = 0; return pickTarget(blobs); }
+    return cur; // przez chwilę trzymaj kamerę w miejscu
+  }
   let last = 0, frames = 0, found = 0, lastLog = Date.now(), lastSave = 0, playing = false, playingAt = 0;
   // Celuj dopiero, gdy wideo naprawdę gra (wcześniej widać stary kadr podglądowy z inną pozycją Claude'a)
   let prevT = -1;
@@ -131,7 +154,8 @@ function startTracker(embedUrl) {
     // przez pierwsze 6 s YouTube pokazuje w rogu pomarańczowy awatar kanału – nie celuj w niego
     if (!playing || now - playingAt < 6000 || now - last < 250 || !win || win.isDestroyed()) return;
     last = now;
-    const pos = analyze(image);
+    const res = analyze(image);
+    const pos = pickTarget(res.blobs) || { n: res.n };
     if (pos.fx !== undefined) { found++; win.webContents.send("track", pos); }
     win.webContents.send("track-status", { found: pos.fx !== undefined });
     if (now - lastLog > 3000) {
@@ -155,12 +179,22 @@ function stopTracker() {
 function placeWindow() {
   const c = loadCfg();
   const s = c.width, m = c.margin;
+  // Pozycja zapisana po przeciągnięciu (o ile wciąż mieści się na którymś ekranie)
+  if (c.pos && Number.isFinite(c.pos.x) && Number.isFinite(c.pos.y)) {
+    const wa = screen.getDisplayMatching({ x: c.pos.x, y: c.pos.y, width: s, height: s }).workArea;
+    const onScreen = c.pos.x + s / 2 >= wa.x && c.pos.x + s / 2 <= wa.x + wa.width &&
+                     c.pos.y + s / 2 >= wa.y && c.pos.y + s / 2 <= wa.y + wa.height;
+    if (onScreen) { win.setBounds({ x: Math.round(c.pos.x), y: Math.round(c.pos.y), width: s, height: s }); return c; }
+  }
   const wa = screen.getPrimaryDisplay().workArea; // bez paska zadań
   const x = c.corner.includes("left") ? wa.x + m : wa.x + wa.width - s - m;
   const y = c.corner.includes("top") ? wa.y + m : wa.y + wa.height - s - m;
   win.setBounds({ x: Math.round(x), y: Math.round(y), width: s, height: s });
   return c;
 }
+
+// Przeciąganie kółka za dowolne miejsce (ręcznie, żeby nie psuć najeżdżania myszą)
+let dragFrom = null;
 
 const handlers = {
   async get_state() {
@@ -179,7 +213,20 @@ const handlers = {
   set_source(src) { const c = loadCfg(); c.source = String(src).trim(); saveCfg(c); return true; },
   place_window() { return placeWindow(); },
   set_size(s) { const c = loadCfg(); c.width = c.height = Number(s); saveCfg(c); return placeWindow(); },
-  set_corner(k) { const c = loadCfg(); c.corner = String(k); saveCfg(c); return placeWindow(); },
+  set_corner(k) { const c = loadCfg(); c.corner = String(k); c.pos = null; saveCfg(c); return placeWindow(); },
+  drag_start() { const [x, y] = win.getPosition(); dragFrom = { x, y }; return true; },
+  drag_move(dx, dy) {
+    if (dragFrom) win.setPosition(Math.round(dragFrom.x + dx), Math.round(dragFrom.y + dy));
+    return true;
+  },
+  drag_end() {
+    if (!dragFrom) return true;
+    dragFrom = null;
+    const [x, y] = win.getPosition(); const c = loadCfg(); c.pos = { x, y }; saveCfg(c); return true;
+  },
+  set_audio(volume, muted) {
+    const c = loadCfg(); c.volume = Math.max(0, Math.min(100, Math.round(+volume))); c.mute = !!muted; saveCfg(c); return true;
+  },
   set_view(zoom, fx, fy, fade) {
     const c = loadCfg(); Object.assign(c, { zoom: +zoom, fx: +fx, fy: +fy, fade: +fade }); saveCfg(c); return true;
   },
@@ -213,6 +260,8 @@ function startServer() {
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 if (!app.requestSingleInstanceLock()) app.quit();
 
+app.setName("Live Claude Corner");
+if (process.platform === "win32") app.setAppUserModelId("LiveClaudeCorner");
 app.whenReady().then(async () => {
   const port = serverPort = await startServer();
   const c = loadCfg();
@@ -220,7 +269,8 @@ app.whenReady().then(async () => {
     width: c.width, height: c.width,
     frame: false, transparent: true, backgroundColor: "#00000000",
     hasShadow: false, resizable: false, maximizable: false, fullscreenable: false,
-    skipTaskbar: true, alwaysOnTop: true, show: false,
+    skipTaskbar: true, alwaysOnTop: true, show: false, title: "Live Claude Corner",
+    icon: path.join(__dirname, "assets", process.platform === "win32" ? "icon.ico" : "icon.png"),
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true },
   });
   win.setAlwaysOnTop(true, "screen-saver");
@@ -229,28 +279,3 @@ app.whenReady().then(async () => {
   win.loadURL(`http://127.0.0.1:${port}/index.html`);
 });
 app.on("window-all-closed", () => app.quit());
-
-// --- Tryb nagrywania demo (record.bat): nagrywa ekran wokół kółka do recording.webm ---
-const RECORD = process.argv.includes("--record");
-const DELAY = 8, SECS = 20;
-ipcMain.on("rec-log", (_e, m) => tlog("[rec]", m));
-ipcMain.on("rec-done", () => setTimeout(() => app.quit(), 500));
-async function startRecording() {
-  const disp = screen.getDisplayMatching(win.getBounds());
-  const sf = disp.scaleFactor, b = win.getBounds(), pad = 48;
-  const dw = Math.round(disp.bounds.width * sf), dh = Math.round(disp.bounds.height * sf);
-  let x = Math.round((b.x - disp.bounds.x - pad) * sf), y = Math.round((b.y - disp.bounds.y - pad) * sf);
-  let w = Math.round((b.width + 2 * pad) * sf), h = Math.round((b.height + 2 * pad) * sf);
-  x = Math.max(0, Math.min(x, dw - w)); y = Math.max(0, Math.min(y, dh - h));
-  const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
-  const src = sources.find((s) => s.display_id === String(disp.id)) || sources[0];
-  const rec = new BrowserWindow({ show: false, webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } });
-  rec.loadFile(path.join(__dirname, "recorder.html"), { query: {
-    crop: JSON.stringify({ x, y, w, h }), src: src.id, dw: String(dw), dh: String(dh),
-    secs: String(SECS), out: path.join(__dirname, "recording.webm") } });
-}
-if (RECORD) app.whenReady().then(() => {
-  try { fs.writeFileSync(LOG, ""); } catch {}
-  tlog("[rec] start in", DELAY, "s");
-  setTimeout(startRecording, DELAY * 1000);
-});
