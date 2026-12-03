@@ -4,7 +4,7 @@
 
 **A tiny floating circle that shows the Claude YouTube live stream in the corner of your screen and follows Claude around.**
 
-[🇵🇱 Polska wersja](README.pl.md) · [What's new (changelog)](CHANGELOG.md) · current version: **1.1.0**
+[🇵🇱 Polska wersja](README.pl.md) · [What's new (changelog)](CHANGELOG.md) · current version: **0.1.1**
 
 ![LCC demo](docs/demo.gif)
 
