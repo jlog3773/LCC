@@ -1,0 +1,14 @@
+{
+  "source": "https://www.youtube.com/@claude",
+  "width": 300,
+  "height": 300,
+  "corner": "bottom-right",
+  "margin": 16,
+  "mute": false,
+  "zoom": 1.8,
+  "fx": 0.5,
+  "fy": 0.5,
+  "fade": 0.28,
+  "tutorial_done": false,
+  "track": false
+}

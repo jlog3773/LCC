@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>LCC – Live Claude Corner</title>
+<style>
+  :root { --fade: 28%; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+    font: 12px/1.4 "Segoe UI", system-ui, sans-serif; color: #eee; user-select: none; }
+
+  /* Kółko z miękko wygaszonymi krawędziami */
+  #orb { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; background: #000;
+    -webkit-mask-image: radial-gradient(circle closest-side, #000 calc(100% - var(--fade)), transparent 100%);
+            mask-image: radial-gradient(circle closest-side, #000 calc(100% - var(--fade)), transparent 100%); }
+  #player { position: absolute; border: 0; pointer-events: none; }
+  /* delikatna winieta dla klimatu */
+  #vignette { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(circle closest-side, transparent 55%, rgba(10,6,4,.55) 100%); }
+
+  /* Uchwyt i przyciski – pojawiają się po najechaniu */
+  #ui { position: absolute; left: 50%; top: 19%; transform: translateX(-50%); display: flex; gap: 3px;
+    align-items: center; opacity: 0; transition: opacity .2s; z-index: 5; gap: 2px; }
+  body:hover #ui, body.edit #ui, body.tour #ui { opacity: 1; }
+  #ui > * { height: 19px; border-radius: 10px; background: rgba(0,0,0,.55); color: #fff; border: 0;
+    font-size: 11px; cursor: pointer; padding: 0 5px; backdrop-filter: blur(4px); }
+  #ui button:hover { background: rgba(255,255,255,.28); }
+  #ui #x:hover { background: #c0392b; }
+  #drag { -webkit-app-region: drag; width: 26px; cursor: move; display: flex; align-items: center; justify-content: center; }
+  #ui button.on { background: #d97757; }
+
+  /* Tryb kadrowania: warstwa łapiąca kółko myszy i przeciąganie */
+  #edit { position: absolute; inset: 0; display: none; cursor: grab; z-index: 4; border-radius: 50%; }
+  body.edit #edit { display: block; }
+  #edit:active { cursor: grabbing; }
+  #hint { position: absolute; left: 50%; bottom: 16%; transform: translateX(-50%); white-space: nowrap;
+    background: rgba(0,0,0,.6); padding: 2px 8px; border-radius: 9px; font-size: 10px; display: none; z-index: 5; }
+  body.edit #hint { display: block; }
+  body.tour #hint { display: none !important; }
+
+  /* Samouczek */
+  #tour { position: absolute; left: 50%; top: 50%; transform: translateX(-50%); width: 60%; z-index: 7;
+    background: rgba(24,16,12,.88); border: 1px solid rgba(217,119,87,.6); border-radius: 10px;
+    padding: 7px 9px; box-sizing: border-box; font-size: 11px; line-height: 1.35; text-align: center;
+    box-shadow: 0 4px 18px rgba(0,0,0,.5); backdrop-filter: blur(6px); }
+  #tour .row { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+  #tour .row button { border: 0; border-radius: 6px; padding: 2px 9px; font: inherit; cursor: pointer; }
+  #tour .skip { background: transparent; color: #aaa; }
+  #tour .next { background: #d97757; color: #fff; }
+  #tour .dots { color: #777; font-size: 9px; letter-spacing: 1px; }
+  #ui .hl { background: #d97757; box-shadow: 0 0 0 2px #fff3, 0 0 10px 2px #d97757; animation: pulse 1.1s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 2px #fff6, 0 0 16px 5px #d97757; } }
+
+  #msg { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; align-items: center;
+    justify-content: center; text-align: center; padding: 22%; box-sizing: border-box; }
+  #msg input { width: 100%; padding: 4px 6px; border-radius: 4px; border: 1px solid #444; background: #111;
+    color: #fff; font: inherit; user-select: text; }
+  #msg button { padding: 3px 12px; border: 0; border-radius: 4px; background: #d97757; color: #fff; cursor: pointer; font: inherit; }
+  .dim { color: #aaa; font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="orb">
+  <iframe id="player" allow="autoplay; encrypted-media" hidden></iframe>
+  <div id="vignette"></div>
+  <div id="msg"></div>
+</div>
+<div id="edit"></div>
+<div id="hint">scroll: zoom · drag: move · Shift+scroll: softness</div>
+<div id="tour" hidden></div>
+<div id="ui">
+  <div id="drag" title="Przeciągnij, aby przesunąć okno">⠿</div>
+  <button id="crop" title="Kadruj – wycentruj stworka">◎</button>
+  <button id="track" title="Samonamierzanie Claude'a">⌖</button>
+  <button id="corner" title="Następny róg">⇲</button>
+  <button id="size" title="Rozmiar">±</button>
+  <button id="reload" title="Odśwież">↻</button>
+  <button id="change" title="Zmień kanał">⚙</button>
+  <button id="help" title="Samouczek">?</button>
+  <button id="x" title="Zamknij">✕</button>
+</div>
+
+<script>
+const SIZES = [220, 300, 400, 520];
+const CORNERS = ["bottom-right", "bottom-left", "top-left", "top-right"];
+const $ = id => document.getElementById(id);
+const API = new Proxy({}, { get: (_, n) => (...a) => window.lc.call(n, ...a) });
+const api = () => API;
+let L = null, retryTimer = null;
+
+// Dopasowanie filmu 16:9 tak, by punkt (fx, fy) był w środku kółka
+function frame() {
+  if (!L) return;
+  const S = Math.min(innerWidth, innerHeight);
+  const h = S * L.zoom, w = h * 16 / 9;
+  const p = $("player");
+  p.style.width = w + "px"; p.style.height = h + "px";
+  p.style.left = (innerWidth / 2 - L.fx * w) + "px";
+  p.style.top = (innerHeight / 2 - L.fy * h) + "px";
+  document.documentElement.style.setProperty("--fade", (L.fade * 100).toFixed(1) + "%");
+}
+addEventListener("resize", frame);
+
+async function placeWindow() {
+  L = await api().place_window();
+  frame();
+}
+
+function msg(html) {
+  $("player").hidden = true; $("player").src = "about:blank";
+  $("msg").hidden = false; $("msg").innerHTML = html;
+}
+
+function askSource(current) {
+  msg(`<div>Link do kanału YouTube:</div>
+       <input id="src" placeholder="youtube.com/@..." value="${current || ""}">
+       <button id="ok">Zapisz</button>`);
+  const go = async () => { const v = $("src").value.trim(); if (v) { await api().set_source(v); load(); } };
+  $("ok").onclick = go;
+  $("src").onkeydown = e => { if (e.key === "Enter") go(); };
+  $("src").focus();
+}
+
+let currentUrl = "";
+async function load(silent = false) {
+  clearTimeout(retryTimer);
+  if (!silent) { currentUrl = ""; msg(`<div class="dim">Szukam Claude'a…</div>`); }
+  const st = await api().get_state();
+  if (st.status === "need_source") return askSource("");
+  if (st.status === "live") {
+    $("msg").hidden = true; $("msg").innerHTML = "";
+    $("player").hidden = false;
+    if (st.url !== currentUrl) { currentUrl = st.url; $("player").src = st.url; }
+    if (L.track) api().track_start(st.url);
+    frame();
+    // co 30 min po cichu sprawdź, czy to wciąż ta sama transmisja (bez przerywania)
+    retryTimer = setTimeout(() => load(true), 30 * 60 * 1000);
+    return;
+  }
+  if (silent && currentUrl && st.status === "error") {
+    retryTimer = setTimeout(() => load(true), 5 * 60 * 1000); return; // chwilowy brak sieci – nie przerywaj
+  }
+  currentUrl = ""; api().track_stop();
+  msg(`<div>${st.status === "offline" ? "Claude teraz śpi 💤" : "Brak połączenia"}</div>
+       <div class="dim">sprawdzę znowu za minutę</div>`);
+  retryTimer = setTimeout(() => load(), 60 * 1000);
+}
+
+// --- Samouczek przy pierwszym uruchomieniu ---
+const TOUR = [
+  { t: "<b>Welcome to Live Claude Corner!</b><br>Quick 30-second tour of the controls.", next: "Start" },
+  { hl: ["drag"], t: "Drag <b>⠿</b> to move the circle anywhere on your screen." },
+  { hl: ["corner"], t: "Click <b>⇲</b> to jump to the next screen corner.", wait: "corner" },
+  { hl: ["size"], t: "Click <b>±</b> to change the size of the circle.", wait: "size" },
+  { hl: ["crop"], t: "Click <b>◎</b> to frame Claude.", wait: "crop-on",
+    onNext: () => document.body.classList.contains("edit") || toggleEdit(true) },
+  { t: "<b>Scroll</b> to zoom in or out.<br><b>Drag</b> to center Claude.<br><b>Shift + scroll</b> softens the edges." },
+  { hl: ["crop"], t: "Happy with it? Press <b>Esc</b> or <b>◎</b> to save.", wait: "crop-off",
+    onNext: () => document.body.classList.contains("edit") && toggleEdit(false) },
+  { hl: ["track"], t: "Click <b>⌖</b> and the circle will follow Claude automatically.", wait: "track-on" },
+  { hl: ["reload", "change", "help", "x"],
+    t: "<b>↻</b> reload · <b>⚙</b> channel<br><b>?</b> this tour · <b>✕</b> close<br>Hover the circle anytime to see the buttons.",
+    next: "Got it" },
+];
+let tourStep = -1;
+function clearHl() { document.querySelectorAll(".hl").forEach(e => e.classList.remove("hl")); }
+function showStep() {
+  clearHl();
+  const st = TOUR[tourStep];
+  (st.hl || []).forEach(id => $(id).classList.add("hl"));
+  const dots = TOUR.map((_, i) => i === tourStep ? "●" : "○").join("");
+  $("tour").innerHTML = `<div>${st.t}</div>
+    <div class="row"><button class="skip">${tourStep === TOUR.length - 1 ? "" : "Skip"}</button>
+    <span class="dots">${dots}</span><button class="next">${st.next || "Next"}</button></div>`;
+  $("tour").querySelector(".next").onclick = () => { st.onNext && st.onNext(); advance(); };
+  $("tour").querySelector(".skip").onclick = endTour;
+}
+function advance() { tourStep++; if (tourStep >= TOUR.length) return endTour(); showStep(); }
+async function startTour() {
+  if (L && L.width < 300) { await api().set_size(300); await placeWindow(); }
+  tourStep = 0; document.body.classList.add("tour"); $("tour").hidden = false; showStep();
+}
+function endTour() {
+  clearHl(); tourStep = -1; document.body.classList.remove("tour"); $("tour").hidden = true;
+  if (document.body.classList.contains("edit")) toggleEdit(false);
+  api().set_tutorial_done();
+}
+function tourEvent(name) {
+  const s = tourStep;
+  if (s >= 0 && TOUR[s].wait === name) setTimeout(() => { if (tourStep === s) advance(); }, 350);
+}
+
+// --- Samonamierzanie ---
+let target = null;
+function setTrack(on) {
+  L.track = on;
+  $("track").classList.toggle("on", on);
+  api().set_track(on);
+  if (on && currentUrl) api().track_start(currentUrl);
+  if (!on) { target = null; saveView(); $("track").style.background = ""; }
+  tourEvent(on ? "track-on" : "track-off");
+}
+window.lc.onTrack(pos => { if (L && L.track) target = pos; });
+// kolor ⌖: pomarańczowy = widzę Claude'a, żółty = szukam
+window.lc.onTrackStatus(st => {
+  $("track").style.background = !L.track ? "" : st.found ? "#d97757" : "#b8902a";
+  $("track").title = !L.track ? "Samonamierzanie" : st.found ? "Widzę Claude'a" : "Szukam Claude'a…";
+});
+(function follow() {
+  if (L && L.track && target) {
+    // nie pokazuj czarnych pasów poza kadrem filmu
+    const mx = 1 / (2 * L.zoom * 16 / 9), my = 1 / (2 * L.zoom);
+    const tx = Math.min(1 - mx, Math.max(mx, target.fx));
+    const ty = Math.min(1 - my, Math.max(my, target.fy));
+    const dx = tx - L.fx, dy = ty - L.fy;
+    if (Math.abs(dx) > 0.002 || Math.abs(dy) > 0.002) {
+      L.fx += dx * 0.06; L.fy += dy * 0.06; frame();   // płynny "kamerzysta"
+    }
+  }
+  requestAnimationFrame(follow);
+})();
+
+// --- Tryb kadrowania ---
+const saveView = () => api().set_view(L.zoom, L.fx, L.fy, L.fade);
+function toggleEdit(on) {
+  document.body.classList.toggle("edit", on);
+  $("crop").classList.toggle("on", on);
+  if (!on) saveView();
+  tourEvent(on ? "crop-on" : "crop-off");
+}
+$("edit").addEventListener("wheel", e => {
+  e.preventDefault();
+  if (e.shiftKey) L.fade = Math.min(0.6, Math.max(0.02, L.fade + (e.deltaY > 0 ? -0.02 : 0.02)));
+  else L.zoom = Math.min(8, Math.max(1, L.zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+  frame();
+}, { passive: false });
+let dragPt = null;
+$("edit").addEventListener("mousedown", e => { dragPt = [e.clientX, e.clientY]; if (L.track) setTrack(false); });
+addEventListener("mouseup", () => { dragPt = null; });
+addEventListener("mousemove", e => {
+  if (!dragPt) return;
+  const S = Math.min(innerWidth, innerHeight), h = S * L.zoom, w = h * 16 / 9;
+  L.fx = Math.min(1, Math.max(0, L.fx - (e.clientX - dragPt[0]) / w));
+  L.fy = Math.min(1, Math.max(0, L.fy - (e.clientY - dragPt[1]) / h));
+  dragPt = [e.clientX, e.clientY];
+  frame();
+});
+addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("edit")) toggleEdit(false); });
+
+(async () => {
+  $("x").onclick = () => api().close();
+  $("reload").onclick = () => load();
+  $("crop").onclick = () => toggleEdit(!document.body.classList.contains("edit"));
+  $("change").onclick = async () => askSource((await api().get_state()).source || "");
+  $("size").onclick = async () => {
+    const i = SIZES.indexOf(L.width);
+    const s = SIZES[(i + 1) % SIZES.length];
+    await api().set_size(s); await placeWindow(); tourEvent("size");
+  };
+  $("corner").onclick = async () => {
+    await api().set_corner(CORNERS[(CORNERS.indexOf(L.corner) + 1) % CORNERS.length]); await placeWindow(); tourEvent("corner");
+  };
+  $("help").onclick = () => startTour();
+  $("track").onclick = () => setTrack(!L.track);
+  await placeWindow();
+  $("track").classList.toggle("on", !!L.track);
+  load();
+  if (!L.tutorial_done) startTour();
+})();
+</script>
+</body>
+</html>
