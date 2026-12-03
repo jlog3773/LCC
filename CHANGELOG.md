@@ -1,6 +1,6 @@
 # Changelog / Lista zmian
 
-## 1.1.0 – 2026-12-03
+## 0.2 – 2026-12-03
 
 ### 🇬🇧 English
 **New**
@@ -36,7 +36,7 @@
 - Uchwyt ⠿ (kółko można teraz chwycić w dowolnym miejscu).
 - Narzędzie do nagrywania GIF-a demo (`record.bat`, `recorder.html`). Było przydatne tylko przy tworzeniu projektu.
 
-## 1.0.0 – 2026-12-03
+## 0.1 – 2026-12-03
 
 ### 🇬🇧 English
 - First release: round, frameless, always-on-top window with the Claude live stream.

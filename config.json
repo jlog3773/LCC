@@ -10,5 +10,7 @@
   "fy": 0.5,
   "fade": 0.28,
   "tutorial_done": false,
-  "track": false
+  "track": false,
+  "volume": 70,
+  "pos": null
 }

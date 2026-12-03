@@ -1,7 +1,7 @@
 {
   "name": "lcc",
-  "version": "2.0.0",
-  "description": "LCC – Live Claude Corner: okrągłe okienko z transmisją Claude'a w rogu ekranu",
+  "version": "0.2.0",
+  "description": "Live Claude Corner: the Claude YouTube live stream in a round, always-on-top window in a corner of your screen",
   "main": "main.js",
   "private": true,
   "dependencies": {

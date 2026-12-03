@@ -1,0 +1,5 @@
+node_modules/
+tracker.log
+tracker-frame.png
+*.log
+.shortcut-created

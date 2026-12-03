@@ -4,7 +4,7 @@
 
 **Małe, pływające kółko, które pokazuje transmisję Claude'a z YouTube'a w rogu ekranu i samo podąża za Claude'em.**
 
-[🇬🇧 English version](README.md) · [Co nowego (lista zmian)](CHANGELOG.md) · aktualna wersja: **1.1.0**
+[🇬🇧 English version](README.md) · [Co nowego (lista zmian)](CHANGELOG.md) · aktualna wersja: **0.2**
 
 ![LCC demo](docs/demo.gif)
 
