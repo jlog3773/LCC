@@ -4,9 +4,11 @@
 
 **Małe, pływające kółko, które pokazuje transmisję Claude'a z YouTube'a w rogu ekranu i samo podąża za Claude'em.**
 
-[🇬🇧 English version](README.md) · [Co nowego (lista zmian)](CHANGELOG.md) · aktualna wersja: **0.2**
+[🇬🇧 English version](README.md) · [Co nowego (lista zmian)](CHANGELOG.md) · aktualna wersja: **0.2** · [☕ Wesprzyj na Ko-fi](https://ko-fi.com/jlog3773)
 
 ![LCC demo](docs/demo.gif)
+
+<p align="center"><a href="https://ko-fi.com/jlog3773"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a></p>
 
 - **Bez ramki, okrągłe:** stream jest w kółku z miękkimi krawędziami, które zanikają w tło pulpitu.
 - **Zawsze na wierzchu:** kółko jest nad innymi oknami, ale nie zabiera fokusu i nie pojawia się na pasku zadań.
@@ -88,7 +90,7 @@ Po ręcznej edycji pliku uruchom aplikację ponownie.
 ## Rozwiązywanie problemów
 
 - **„Claude is sleeping 💤”**: kanał teraz nie nadaje. Aplikacja sprawdza ponownie co minutę.
-- **Brak skrótu na pulpicie**: uruchom `tools\make-shortcut.ps1` (prawy przycisk → *Uruchom za pomocą programu PowerShell*) albo po prostu `Start.bat`.
+- **Brak skrótu na pulpicie**: usuń plik `.shortcut-created` i uruchom `Start.bat` ponownie.
 - **Samonamierzanie nie rusza kadrem**: przybliż trochę obraz w trybie kadrowania. Przy minimalnym przybliżeniu widać cały kadr, więc nie ma czego przesuwać. Diagnostyka zapisuje się w `tracker.log` i `tracker-frame.png`.
 - **Kółko myszy nie zmienia głośności**: odczekaj kilka sekund po starcie streamu, bo odtwarzacz potrzebuje chwili, zanim przyjmie polecenia.
 - **„Nie można odnaleźć electron.exe”**: usuń folder `node_modules` i uruchom `Start.bat` ponownie.
@@ -96,6 +98,10 @@ Po ręcznej edycji pliku uruchom aplikację ponownie.
 ## Uwagi
 
 Odtwarzacz YouTube jest osadzony przez oficjalny adres embed. Przycinanie i maskowanie odtwarzacza jest w porządku do użytku prywatnego, ale wykracza poza to, na co zasady YouTube API Services pozwalają publicznym aplikacjom. Warto o tym pamiętać, rozwijając projekt.
+
+## Wsparcie
+
+LCC jest i zawsze będzie darmowe. Jeśli umila Ci pracę, możesz postawić mi kawę na **[Ko-fi](https://ko-fi.com/jlog3773)** ☕🧡 To pomaga mi dalej rozwijać aplikację.
 
 ## Licencja
 

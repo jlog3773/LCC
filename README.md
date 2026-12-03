@@ -4,9 +4,11 @@
 
 **A tiny floating circle that shows the Claude YouTube live stream in the corner of your screen and follows Claude around.**
 
-[🇵🇱 Polska wersja](README.pl.md) · [What's new (changelog)](CHANGELOG.md) · current version: **0.2**
+[🇵🇱 Polska wersja](README.pl.md) · [What's new (changelog)](CHANGELOG.md) · current version: **0.2** · [☕ Support on Ko-fi](https://ko-fi.com/jlog3773)
 
 ![LCC demo](docs/demo.gif)
+
+<p align="center"><a href="https://ko-fi.com/jlog3773"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a></p>
 
 - **Frameless & round:** the stream lives in a soft-edged circle that fades into your desktop.
 - **Always on top:** it stays above your other windows but doesn't steal focus and isn't shown on the taskbar.
@@ -88,7 +90,7 @@ Restart the app after editing the file by hand.
 ## Troubleshooting
 
 - **"Claude is sleeping 💤"**: the channel isn't live right now. The app checks again every minute.
-- **No shortcut on the Desktop**: run `tools\make-shortcut.ps1` (right-click → *Run with PowerShell*) or just use `Start.bat`.
+- **No shortcut on the Desktop**: delete the `.shortcut-created` file and run `Start.bat` again.
 - **Tracking doesn't move the circle**: zoom in a bit in crop mode. At minimum zoom the whole frame is already visible, so there is nothing to pan. Diagnostics are written to `tracker.log` and `tracker-frame.png`.
 - **Scrolling doesn't change the volume**: wait a few seconds after the stream starts; the player needs a moment before it accepts commands.
 - **"electron.exe not found"**: delete the `node_modules` folder and run `Start.bat` again.
@@ -96,6 +98,10 @@ Restart the app after editing the file by hand.
 ## Notes
 
 The YouTube player is embedded via the official embed URL. Cropping and masking the player is fine for personal use, but it goes beyond what the YouTube API Services policies allow for public apps. Keep that in mind if you build on this.
+
+## Support
+
+LCC is free and always will be. If it makes your workday a bit cozier, you can buy me a coffee on **[Ko-fi](https://ko-fi.com/jlog3773)** ☕🧡 It helps me keep improving the app.
 
 ## License
 
