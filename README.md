@@ -4,11 +4,11 @@
 
 **A tiny floating circle that shows the Claude YouTube live stream in the corner of your screen and follows Claude around.**
 
-[🇵🇱 Polska wersja](README.pl.md) · [What's new (changelog)](CHANGELOG.md) · current version: **0.2** · [☕ Support on Ko-fi](https://ko-fi.com/jlog3773)
+[🇵🇱 Polska wersja](README.pl.md) · [What's new (changelog)](CHANGELOG.md) · current version: **0.2** · [☕ Support on Ko-fi](https://ko-fi.com/jlog37)
 
 ![LCC demo](docs/demo.gif)
 
-<p align="center"><a href="https://ko-fi.com/jlog3773"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a></p>
+<p align="center"><a href="https://ko-fi.com/jlog37"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a></p>
 
 - **Frameless & round:** the stream lives in a soft-edged circle that fades into your desktop.
 - **Always on top:** it stays above your other windows but doesn't steal focus and isn't shown on the taskbar.
