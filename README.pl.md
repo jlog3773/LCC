@@ -4,11 +4,11 @@
 
 **Małe, pływające kółko, które pokazuje transmisję Claude'a z YouTube'a w rogu ekranu i samo podąża za Claude'em.**
 
-[🇬🇧 English version](README.md) · [Co nowego (lista zmian)](CHANGELOG.md) · aktualna wersja: **0.2** · [☕ Wesprzyj na Ko-fi](https://ko-fi.com/jlog3773)
+[🇬🇧 English version](README.md) · [Co nowego (lista zmian)](CHANGELOG.md) · aktualna wersja: **0.2** · [☕ Wesprzyj na Ko-fi](https://ko-fi.com/jlog37)
 
 ![LCC demo](docs/demo.gif)
 
-<p align="center"><a href="https://ko-fi.com/jlog3773"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a></p>
+<p align="center"><a href="https://ko-fi.com/jlog37"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a></p>
 
 - **Bez ramki, okrągłe:** stream jest w kółku z miękkimi krawędziami, które zanikają w tło pulpitu.
 - **Zawsze na wierzchu:** kółko jest nad innymi oknami, ale nie zabiera fokusu i nie pojawia się na pasku zadań.
